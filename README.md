@@ -256,13 +256,27 @@ CustomStatusMapping:
 With `EnableWhenAFK: true`, going AFK in VRChat suppresses the other modules and shows the custom status instead, then reverts when you come back. `Earmuffs` is tracked the same way.
 
 ### OSC control port
-VRCClock, VRCSystemStats and VRCEverything all listen on a fixed UDP `9001` for OSC control. Only one of them can hold that port at a time, so run one rather than several.
+VRCClock, VRCSystemStats and VRCEverything all listen for OSC control messages on a local UDP port. Like VRCSubs, they use [OSCQuery](https://github.com/cyberkitsune/tinyoscquery) to advertise their endpoints and pick a free port, so they no longer compete for a fixed port and can run alongside each other and other OSC tools.
 
-If another OSC app already holds `9001`, the bind fails and the script reports it instead of dying:
+```yaml
+UseOSCQuery: true
+OSCControlPort: 9001
+```
+
+With `UseOSCQuery: true` (the default) the port is chosen at runtime:
+
+```
+[OSCQuery] Running on HTTP port 50261 and UDP port 52406
+[OSCQuery] Loaded values from VRChat!
+```
+
+VRCSubs falls back to the fixed `OSCControlPort` when `tinyoscquery` is not installed or when OSCQuery setup raises an error. Set `UseOSCQuery: false` if you need a predictable fixed port, for example when routing through an OSC aggregator.
+
+If the fallback port is already taken, the script reports it and keeps running without the controls:
 
 ```
 [OSCThread] Unable to listen on port 9001 - [WinError 10048] Only one usage of each socket address (protocol/network address/port) is normally permitted
 [OSCThread] Another OSC app is probably using that port. OSC avatar controls are disabled for this session.
 ```
 
-The chatbox output keeps working; only the OSC avatar controls are unavailable. VRCSubs avoids the fixed port entirely by using OSCQuery.
+The chatbox output keeps working either way.

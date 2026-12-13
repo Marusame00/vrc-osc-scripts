@@ -6,3 +6,12 @@ ClockFormat: "%H:%M"
 # This config option should always be false. Used with OSC Control.
 # DO NOT TOUCH
 Pause: false
+
+# Use OSCQuery to advertise our endpoints to VRChat and pick a free port automatically.
+# This is what lets VRCClock share the machine with other OSC apps without port conflicts.
+# Set to false to fall back to the fixed OSCControlPort below.
+UseOSCQuery: true
+
+# This setting changes which port VRCClock listens on in order to receive OSC messages.
+# Ignored while UseOSCQuery is true, and used as the fallback if OSCQuery is unavailable.
+OSCControlPort: 9001

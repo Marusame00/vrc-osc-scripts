@@ -255,6 +255,12 @@ def _param_key(address):
     return address.rsplit("/", 1)[-1]
 
 
+class _NoopZeroconf():
+    """Stand-in used to silence OSCQueryService.__del__ at interpreter exit."""
+    def unregister_all_services(self):
+        pass
+
+
 class OSCServer():
     def __init__(self):
         global config
@@ -352,10 +358,15 @@ class OSCServer():
             self.server.shutdown()
         if self.oscquery is not None:
             try:
+                self.oscquery._zeroconf.unregister_all_services()
+            except Exception:
+                pass
+            try:
                 self.oscquery.http_server.shutdown()
                 self.oscquery.http_thread.join(timeout=2)
             except Exception:
                 pass
+            self.oscquery._zeroconf = _NoopZeroconf()
         if self.server_thread is not None:
             self.server_thread.join()
 

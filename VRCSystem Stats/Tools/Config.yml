@@ -26,3 +26,12 @@ AMDFormat: "CPU: {cpu}% | RAM: {ram}%"
 # This config option should always be false. Used with OSC Control.
 # DO NOT TOUCH
 Pause: false
+
+# Use OSCQuery to advertise our endpoints to VRChat and pick a free port automatically.
+# This is what lets VRCSystemStats share the machine with other OSC apps without port conflicts.
+# Set to false to fall back to the fixed OSCControlPort below.
+UseOSCQuery: true
+
+# This setting changes which port VRCSystemStats listens on in order to receive OSC messages.
+# Ignored while UseOSCQuery is true, and used as the fallback if OSCQuery is unavailable.
+OSCControlPort: 9001
