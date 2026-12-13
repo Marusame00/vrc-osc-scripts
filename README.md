@@ -256,10 +256,13 @@ CustomStatusMapping:
 With `EnableWhenAFK: true`, going AFK in VRChat suppresses the other modules and shows the custom status instead, then reverts when you come back. `Earmuffs` is tracked the same way.
 
 ### OSC control port
-VRCClock, VRCSystemStats and VRCEverything all listen on a fixed UDP `9001` for OSC control, and none of them handle the port being taken. If another OSC app already holds `9001`, the bind raises `WinError 10048`, the OSC thread dies, and the script keeps running without its controls:
+VRCClock, VRCSystemStats and VRCEverything all listen on a fixed UDP `9001` for OSC control. Only one of them can hold that port at a time, so run one rather than several.
+
+If another OSC app already holds `9001`, the bind fails and the script reports it instead of dying:
 
 ```
-OSError: [WinError 10048] Only one usage of each socket address (protocol/network address/port) is normally permitted
+[OSCThread] Unable to listen on port 9001 - [WinError 10048] Only one usage of each socket address (protocol/network address/port) is normally permitted
+[OSCThread] Another OSC app is probably using that port. OSC avatar controls are disabled for this session.
 ```
 
-Only one of these scripts can hold `9001` at a time, so run one of them rather than several. VRCSubs avoids this by using OSCQuery; these three do not.
+The chatbox output keeps working; only the OSC avatar controls are unavailable. VRCSubs avoids the fixed port entirely by using OSCQuery.

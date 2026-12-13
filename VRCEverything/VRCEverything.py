@@ -48,13 +48,24 @@ config = {
     'EnableNowPlaying': True,
     'EnableClock': True,
     'EnableSystemStats': True,
+    'EnableCustomStatus': False,
     'DisplayFormat': "Now playing: {song_artist} - {song_title}{song_position}",
+    'MusicFormat': "🎵 {song_artist} - {song_title}{song_position}",
     'PausedFormat': 'Nothing playing',
     'ClockFormat': '{timezone}: %H:%M',
     'Delay': 5,
     'OverrideMusic': True,
     'OverrideMusicDelay': 2,
-    'AFK': False
+    'DisplayMaxCPUCore': True,
+    'AMDMode': False,
+    'Format': "CPU: {cpu}% | RAM: {ram}% | {gpu_name}: {temperature}C / Fans {fans} / {power}W",
+    'AMDFormat': "CPU: {cpu}% | RAM: {ram}%",
+    'CustomStatus': 'AFK, be right back',
+    'EnableWhenAFK': True,
+    'CustomStatusMapping': ['AFK, be right back', 'Eating something', 'Working in Unity', 'Sleeping'],
+    'Pause': False,
+    'AFK': False,
+    'Earmuffs': False,
     }
 
 last_displayed_song = ("","")
@@ -243,15 +254,25 @@ class OSCServer():
             else:
                 self.dispatcher.map("/avatar/parameters/vrcosc-%s" % key, self._osc_updateconf)
 
-        self.server = BlockingOSCUDPServer(("127.0.0.1", 9001), self.dispatcher)
-        self.server_thread = threading.Thread(target=self._process_osc)
+        self.server = None
+        self.server_thread = None
+        try:
+            self.server = BlockingOSCUDPServer(("127.0.0.1", 9001), self.dispatcher)
+        except OSError as e:
+            print("[OSCThread] Unable to listen on port 9001 -", e)
+            print("[OSCThread] Another OSC app is probably using that port. OSC avatar controls are disabled for this session.")
+            return
+        self.server_thread = threading.Thread(target=self._process_osc, daemon=True)
 
     def launch(self):
-        self.server_thread.start()
+        if self.server_thread is not None:
+            self.server_thread.start()
 
     def shutdown(self):
-        self.server.shutdown()
-        self.server_thread.join()
+        if self.server is not None:
+            self.server.shutdown()
+        if self.server_thread is not None:
+            self.server_thread.join()
 
     def _osc_updateconf(self, address: str, *args):
         key = address.split("vrcosc-")[1]

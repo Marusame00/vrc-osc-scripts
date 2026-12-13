@@ -20,7 +20,10 @@ from pythonosc.osc_server import BlockingOSCUDPServer
 
 os.system("title " + os.path.basename(__file__).replace(".py", ""))
 
-config = {}
+config = {
+    'ClockFormat': "%H:%M",
+    'Pause': False,
+}
 
 print("[VRCClock ©️ Eiffelturm] VRCClock is now running")
 print("Find more scripts and updates at https://cloud.gamingecke.space/s/OSCScripts | News and changelogs at https://social.gamingecke.space/@eiffelturm")
@@ -51,15 +54,25 @@ class OSCServer():
         for key in config.keys():
             self.dispatcher.map("/avatar/parameters/vrcosc-%s" % key, self._osc_updateconf)
 
-        self.server = BlockingOSCUDPServer(("127.0.0.1", 9001), self.dispatcher)
-        self.server_thread = threading.Thread(target=self._process_osc)
+        self.server = None
+        self.server_thread = None
+        try:
+            self.server = BlockingOSCUDPServer(("127.0.0.1", 9001), self.dispatcher)
+        except OSError as e:
+            print("[OSCThread] Unable to listen on port 9001 -", e)
+            print("[OSCThread] Another OSC app is probably using that port. OSC avatar controls are disabled for this session.")
+            return
+        self.server_thread = threading.Thread(target=self._process_osc, daemon=True)
 
     def launch(self):
-        self.server_thread.start()
+        if self.server_thread is not None:
+            self.server_thread.start()
 
     def shutdown(self):
-        self.server.shutdown()
-        self.server_thread.join()
+        if self.server is not None:
+            self.server.shutdown()
+        if self.server_thread is not None:
+            self.server_thread.join()
 
     def _osc_updateconf(self, address: str, *args):
         key = address.split("vrcosc-")[1]
