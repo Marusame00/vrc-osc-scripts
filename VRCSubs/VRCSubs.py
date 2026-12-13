@@ -24,7 +24,29 @@ os.system("title " + os.path.basename(__file__).replace(".py", ""))
 print("[VRCSubs ©️ CyberKitsune, Eiffelturm and other contributors] VRCSubs is now running")
 print("Find more scripts and updates at https://cloud.gamingecke.space/s/OSCScripts | News and changelogs at https://social.gamingecke.space/@eiffelturm")
 
-config = {'FollowMicMute': True, 'CapturedLanguage': "en-US", 'EnableTranslation': False, 'TranslateMethod': "Google", 'TranslateToken': "", "TranslateTo": "en-US", 'AllowOSCControl': True, 'Pause': False, 'TranslateInterumResults': True, 'OSCControlPort': 9001}
+config = {
+    'FollowMicMute': True,
+    'CapturedLanguage': "en-US",
+    'LanguageMapping': ["en-US", "de-DE", "es-ES", "fr-FR", "it-IT", "ja-JP", "ko-KR", "ru-RU"],
+    'EnableTranslation': False,
+    'EnableSecondTranslation': False,
+    'TranslateMethod': "Google",
+    'TranslateToken': "",
+    "TranslateTo": "en-US",
+    "TranslateToSecond": "ja-JP",
+    'TranslateInterumResults': True,
+    'TranslationFormat': '{translation}',
+    'SecondTranslationFormat': '{translation} / {second_translation}',
+    'ExtraLogging': True,
+    'RecognitionFormat': '[Recognized] {text}',
+    'ShortTranslationFormat': '[Translation] {translation}',
+    'ShortSecondTranslationFormat': '[Translation] {translation} | {second_translation}',
+    'ShowChatbox': True,
+    'EnableRateLimit': True,
+    'AllowOSCControl': True,
+    'Pause': False,
+    'OSCControlPort': 9001,
+}
 state = {'selfMuted': False}
 state_lock = threading.Lock()
 
@@ -231,15 +253,26 @@ class OSCServer():
             else:
                 self.dispatcher.map("/avatar/parameters/vrcosc-%s" % key, self._osc_updateconf)
 
-        self.server = BlockingOSCUDPServer(("127.0.0.1", config['OSCControlPort']), self.dispatcher)
-        self.server_thread = threading.Thread(target=self._process_osc)
+        self.server = None
+        self.server_thread = None
+        try:
+            self.server = BlockingOSCUDPServer(("127.0.0.1", config['OSCControlPort']), self.dispatcher)
+        except OSError as e:
+            print("[OSCThread] Unable to listen on port", config['OSCControlPort'], "-", e)
+            print("[OSCThread] Another OSC app is probably using that port. Mic-mute following and OSC avatar controls are disabled for this session.")
+            print("[OSCThread] Change OSCControlPort in Tools/Config.yml to a free port to re-enable them.")
+            return
+        self.server_thread = threading.Thread(target=self._process_osc, daemon=True)
 
     def launch(self):
-        self.server_thread.start()
+        if self.server_thread is not None:
+            self.server_thread.start()
 
     def shutdown(self):
-        self.server.shutdown()
-        self.server_thread.join()
+        if self.server is not None:
+            self.server.shutdown()
+        if self.server_thread is not None:
+            self.server_thread.join()
 
     def _osc_muteself(self, address: str, *args):
         if config['ExtraLogging']:
@@ -274,7 +307,7 @@ MAIN ROUTINE
 def main():
     global config
     # Load config
-    cfgfile = f"{os.path.dirname(os.path.realpath(__file__))}\Tools\Config.yml"
+    cfgfile = os.path.join(os.path.dirname(os.path.realpath(__file__)), "Tools", "Config.yml")
     if os.path.exists(cfgfile):
         print("[VRCSubs] Loading config from", cfgfile)
         new_config = None
@@ -285,10 +318,10 @@ def main():
                 config[key] = new_config[key]
 
     # Start threads
-    pst = threading.Thread(target=process_sound)
+    pst = threading.Thread(target=process_sound, daemon=True)
     pst.start()
 
-    cat = threading.Thread(target=collect_audio)
+    cat = threading.Thread(target=collect_audio, daemon=True)
     cat.start()
     
     osc = None

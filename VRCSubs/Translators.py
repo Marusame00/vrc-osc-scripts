@@ -7,7 +7,7 @@ registered_translators = {}
 class VRCSubsTranslator(metaclass=abc.ABCMeta):
     """An abstract class that represents a possible translator for VRCSubs. Subclass this abstract class to make one
     """
-    @abc.abstractclassmethod
+    @abc.abstractmethod
     def __init__(self, args):
         """Constructs a VRCSubs translator and initalizes it.
 
@@ -16,7 +16,7 @@ class VRCSubsTranslator(metaclass=abc.ABCMeta):
         """
         pass
 
-    @abc.abstractclassmethod
+    @abc.abstractmethod
     def translate(self, source_lang, target_lang, text) -> str:
         """Translate given text from a given langage into a different one.
 
@@ -30,7 +30,7 @@ class VRCSubsTranslator(metaclass=abc.ABCMeta):
         """
         pass
 
-    @abc.abstractclassmethod
+    @abc.abstractmethod
     def conv_langcode(self, langcode) -> str:
         """Convert a standard language code into one supported by this translator.
 
