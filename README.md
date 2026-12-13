@@ -164,3 +164,102 @@ The blacklist applies to the media path only. In text file mode the loop returns
 - [x] ~~Support customizing output format via yml~~
 - [x] ~~Gif of this working~~
 - [ ] Anything else?
+
+## VRCClock
+Displays the current time in your chatbox. It is the smallest of the scripts and has no dependencies beyond `python-osc` and `pyyaml`.
+
+### Usage
+```
+python VRCClock/VRCClock.py
+```
+
+### Config
+`VRCClock/Tools/Config.yml`:
+
+```yaml
+ClockFormat: "%H:%M"
+```
+
+`ClockFormat` is a `strftime` string, so any format code works:
+
+```yaml
+ClockFormat: "%H:%M:%S"          # 20:17:42
+ClockFormat: "{timezone}: %H:%M" # literal text plus the time
+```
+
+The clock is sent to `127.0.0.1:9000` as `/chatbox/input` and refreshed on a loop. `Pause` is reserved for OSC control and should stay `false`.
+
+## VRCSystemStats
+Displays CPU, RAM and GPU statistics in your chatbox.
+
+### Usage
+```
+python -m pip install -r "VRCSystem Stats/Requirements.txt"
+python "VRCSystem Stats/VRCSystemStats.py"
+```
+
+It needs `psutil` and `gpustat` in addition to the listed requirements. On an NVIDIA card it reads temperature, fan speed and power draw through NVML:
+
+```
+[VRCSystemStats] CPU: 47.2% | RAM: 80.8% | RTX 3060: 44C / Fans 0% / 18W
+```
+
+### Config
+`VRCSystem Stats/Tools/Config.yml`:
+
+```yaml
+DisplayMaxCPUCore: true
+AMDMode: false
+Format: "CPU: {cpu}% | RAM: {ram}% | {gpu_name}: {temperature}C / Fans {fans} / {power}W"
+AMDFormat: "CPU: {cpu}% | RAM: {ram}%"
+```
+
+- `DisplayMaxCPUCore` reports the busiest core rather than an average, which is usually more representative.
+- `AMDMode` switches to `AMDFormat` and skips the NVML query. Set it to `true` on an AMD card, otherwise you get `NVML Error: If you have an AMD graphics card, enable AMDMode in the config.`
+- `DisplayCPU`, `DisplayRAM`, `DisplayGPUName`, `DisplayTemperature`, `DisplayFans` and `DisplayPower` toggle individual fields.
+
+## VRCEverything
+Combines now playing, system stats, clock and a custom status into a single script, cycling through them in one chatbox. Use this instead of running the individual scripts side by side.
+
+### Usage
+```
+python VRCEverything/VRCEverything.py
+```
+
+It needs `psutil` and `gpustat` as well.
+
+### Config
+`VRCEverything/Tools/Config.yml` enables each module independently:
+
+```yaml
+EnableNowPlaying: true
+EnableSystemStats: true
+EnableClock: true
+EnableCustomStatus: false
+Delay: 0.05
+```
+
+`Delay` is the gap between messages in seconds; lower values risk rate limiting. `OverrideMusic` and `OverrideMusicDelay` speed up the other messages while music is playing.
+
+The custom status section cycles a list of messages, indexed by an avatar parameter:
+
+```yaml
+CustomStatus: 'AFK, be right back'
+EnableWhenAFK: true
+CustomStatusMapping:
+  - 'AFK, be right back'   # 0
+  - 'Eating something'     # 1
+  - 'Working in Unity'     # 2
+  - 'Sleeping'             # 3
+```
+
+With `EnableWhenAFK: true`, going AFK in VRChat suppresses the other modules and shows the custom status instead, then reverts when you come back. `Earmuffs` is tracked the same way.
+
+### OSC control port
+VRCClock, VRCSystemStats and VRCEverything all listen on a fixed UDP `9001` for OSC control, and none of them handle the port being taken. If another OSC app already holds `9001`, the bind raises `WinError 10048`, the OSC thread dies, and the script keeps running without its controls:
+
+```
+OSError: [WinError 10048] Only one usage of each socket address (protocol/network address/port) is normally permitted
+```
+
+Only one of these scripts can hold `9001` at a time, so run one of them rather than several. VRCSubs avoids this by using OSCQuery; these three do not.
