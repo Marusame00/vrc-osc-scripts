@@ -132,3 +132,7 @@ dmypy.json
 Wombo
 
 *_Settings.json
+.vscode
+
+# vosk models
+model/

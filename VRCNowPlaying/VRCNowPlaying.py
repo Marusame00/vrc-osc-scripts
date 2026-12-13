@@ -20,21 +20,19 @@ from winsdk.windows.media.control import \
 from winsdk.windows.media.control import \
     GlobalSystemMediaTransportControlsSessionPlaybackStatus
 
-# OSC
-import threading
-
-from pythonosc import udp_client
-from pythonosc.dispatcher import Dispatcher
-from pythonosc.osc_server import BlockingOSCUDPServer
 
 class NoMediaRunningException(Exception):
     pass
 
-os.system("title " + os.path.basename(__file__).replace(".py", ""))
 
-config = {'DisplayFormat': "( NP: {song_artist} - {song_title}{song_position} )", 'PausedFormat': "( Playback Paused )", 'OnlyShowOnChange': False}
+config = {'DisplayFormat': "( NP: {song_artist} - {song_title}{song_position} )", 'PausedFormat': "( Playback Paused )", 'OnlyShowOnChange': False,
+          'UseTextFile': False, 'TextFileLocation': "", 'TextFileUpdateAlways': False}
 
 last_displayed_song = ("","")
+displayed_timestamp = None
+last_reported_timestamp = None
+
+textfile_first_tick = False
 
 async def get_media_info():
     sessions = await MediaManager.request_async()
@@ -70,14 +68,68 @@ def get_td_string(td):
     minutes, seconds = divmod(seconds, 60)
     return '%i:%02i' % (minutes, seconds)
 
-def sending():
-    global config, last_displayed_song
+def tick_textfile(udp_client):
+    global textfile_first_tick, last_displayed_song
+    if not textfile_first_tick:
+        textfile_first_tick = True
+        print(f"[VRCNowPlaying] VRCNowPlaying will watch the text file at {config['TextFileLocation']} and display it!")
+
+    # First, if the file isn't present, don't do anything (the tick delay is inherit from the caller)
+    if not os.path.exists(config['TextFileLocation']):
+        return
+    
+    text = None
+    with open(config['TextFileLocation'], 'r', encoding="utf-8") as f:
+        text = f.read()
+
+    # Show nothing on read failure
+    if text is None:
+        return
+    
+    # Bail if the text is exactly the same
+    duplicate_message = False
+    if text == last_displayed_song:
+        duplicate_message = True
+        if not config['TextFileUpdateAlways']:
+            return
+    
+    # Bail if text is empty string
+    if text.strip() == "":
+        return
+    
+    # Print the file!
+    if not duplicate_message:
+        print(f"[VRCNowPlaying] {text}")
+    
+    udp_client.send_message("/chatbox/input", [text, True, False])
+    last_displayed_song = text
+
+
+def main():
+    global config, last_displayed_song, displayed_timestamp, last_reported_timestamp
+    # Load config
+    cfgfile = f"{os.path.dirname(os.path.realpath(__file__))}/Config.yml"
+    if os.path.exists(cfgfile):
+        print("[VRCNowPlaying] Loading config from", cfgfile)
+        with open(cfgfile, 'r', encoding='utf-8') as f:
+            new_config = load(f, Loader=Loader)
+            if new_config is not None:
+                for key in new_config:
+                    config[key] = new_config[key]
+    # Start world monitoring
+    import blacklist
+    blist = blacklist.NowPlayingWorldBlacklist()
+    was_last_blacklisted = False
+    print("[VRCNowPlaying] VRCNowPlaying is now running")
     lastPaused = False
     client = udp_client.SimpleUDPClient("127.0.0.1", 9000)
     while True:
-        if config['Pause']:
+        if config['UseTextFile']:
+            tick_textfile(client)
+            time.sleep(1.5) # 1.5 sec delay to update with no flashing
             continue
 
+        # Normal, non-textfile, operation below
         try:
             current_media_info = asyncio.run(get_media_info()) # Fetches currently playing song for winsdk 
         except NoMediaRunningException:
@@ -93,11 +145,38 @@ def sending():
 
         song_position = ""
 
-        if 'pos' in current_media_info:
-            song_position = " <%s / %s>" % (get_td_string(current_media_info['pos']), get_td_string(current_media_info['end']))
+        if 'pos' in current_media_info \
+        and current_media_info['status'] == GlobalSystemMediaTransportControlsSessionPlaybackStatus.PLAYING:
+            if current_media_info['end'].seconds == 50400:
+                # FIXME: YouTube Live streams always report an end time of 50400 seconds. Using this for live detection.
+                #        is there a better way...?
+
+                song_position = " <LIVE>"
+            else:
+                if displayed_timestamp is None:
+                    displayed_timestamp = current_media_info['pos']
+
+                if last_reported_timestamp == current_media_info['pos']:
+                    # 1.5 sec ago is the same as now. Add 1.5s
+                    displayed_timestamp = displayed_timestamp + timedelta(seconds=1.5)
+                else:
+                    # Last reported is different then current. Use current info
+                    last_reported_timestamp = current_media_info['pos']
+                    displayed_timestamp = current_media_info['pos']
+                    
+                song_position = " <%s / %s>" % (get_td_string(displayed_timestamp), get_td_string(current_media_info['end']))
 
         current_song_string = config['DisplayFormat'].format(song_artist=song_artist, song_title=song_title, song_position=song_position)
 
+        # Process world blacklist
+        is_world_blacklist, blist_comment = blist.is_current_blacklisted()
+        if is_world_blacklist and not was_last_blacklisted:
+            was_last_blacklisted = True
+            print(f"[VRCNowPlaying] Not outputting chatbox as current world ({blist_comment}) does not allow NP chatboxes.")
+        
+        if not is_world_blacklist:
+            was_last_blacklisted = False
+        
         if len(current_song_string) >= 144 :
             current_song_string = current_song_string[:144]
         if current_media_info['status'] == GlobalSystemMediaTransportControlsSessionPlaybackStatus.PLAYING:
@@ -106,70 +185,17 @@ def sending():
                 send_to_vrc = True
                 last_displayed_song = (song_artist, song_title)
                 print("[VRCNowPlaying]", current_song_string)
-            if send_to_vrc:
+            if send_to_vrc and not is_world_blacklist:
                 client.send_message("/chatbox/input", [current_song_string, True, False])
             lastPaused = False
         elif current_media_info['status'] == GlobalSystemMediaTransportControlsSessionPlaybackStatus.PAUSED and not lastPaused:
-            client.send_message("/chatbox/input", [config['PausedFormat'], True, False])
+            if not is_world_blacklist:
+                client.send_message("/chatbox/input", [config['PausedFormat'], True, False])
+            
             print("[VRCNowPlaying]", config['PausedFormat'])
             last_displayed_song = ("", "")
             lastPaused = True
         time.sleep(1.5) # 1.5 sec delay to update with no flashing
-
-class OSCServer():
-    def __init__(self):
-        global config
-        self.dispatcher = Dispatcher()
-        self.dispatcher.set_default_handler(self._def_osc_dispatch)
-
-        for key in config.keys():
-            self.dispatcher.map("/avatar/parameters/vrcosc-%s" % key, self._osc_updateconf)
-
-        self.server = BlockingOSCUDPServer(("127.0.0.1", 9001), self.dispatcher)
-        self.server_thread = threading.Thread(target=self._process_osc)
-
-    def launch(self):
-        self.server_thread.start()
-
-    def shutdown(self):
-        self.server.shutdown()
-        self.server_thread.join()
-
-    def _osc_updateconf(self, address: str, *args):
-        key = address.split("vrcosc-")[1]
-        print("[OSCThread]", key, "is now", args[0])
-        config[key] = args[0]
-
-    def _def_osc_dispatch(self, address, *args):
-        pass
-        #print(f"{address}: {args}")
-
-    def _process_osc(self):
-        print("[OSCThread] Launching OSC server thread!")
-        self.server.serve_forever()
-
-def main():
-    global config
-    # Load config
-    cfgfile = f"{os.path.dirname(os.path.realpath(__file__))}/Tools/Config.yml"
-    if os.path.exists(cfgfile):
-        print("[VRCSubs] Loading config from", cfgfile)
-        with open(cfgfile, 'r', encoding='utf-8') as f:
-            new_config = load(f, Loader=Loader)
-            if new_config is not None:
-                for key in new_config:
-                    config[key] = new_config[key]
-
-    send_thread = threading.Thread(target=sending)
-    send_thread.start()
-
-    osc = OSCServer()
-    osc.launch()
-
-    send_thread.join()
-
-    if osc is not None:
-        osc.shutdown()
 
 if __name__ == "__main__":
     main()
