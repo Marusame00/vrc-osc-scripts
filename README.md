@@ -23,6 +23,47 @@ The script should start listening to you right away and will send chatbox messag
 ### OSC Avatar Control
 You don't _need_ any avatar-specific setup to use VRCSubs! But if you'd like you can add some additional paramaters to make controlling it easier. For more information check out: [VRCSubs OSC Avatar Toggle Setup](https://github.com/Eiffelturm/VRC-OSC-Scripts/wiki/VRCSubs-OSC-Avatar-Toggle-Setup)
 
+### OSCQuery and the control port
+VRCSubs listens for OSC control messages (mic mute status, and the avatar parameters below) on a local UDP port. Older versions always used a fixed port, `9001`, which meant that any other OSC app already holding that port -- VRChat itself, an OSC aggregator, another script -- would take it first and VRCSubs would silently lose its controls.
+
+VRCSubs now uses [OSCQuery](https://github.com/cyberkitsune/tinyoscquery) instead. On startup it advertises its endpoints over OSCQuery and listens on a free UDP port that VRChat discovers automatically, so it no longer competes for a fixed port and can run alongside other OSC tools.
+
+The relevant options in `VRCSubs/Tools/Config.yml` are:
+
+```yaml
+# Use OSCQuery to advertise our endpoints to VRChat and pick a free port automatically.
+UseOSCQuery: true
+
+# Ignored while UseOSCQuery is true, and used as the fallback if OSCQuery is unavailable.
+OSCControlPort: 9001
+```
+
+With `UseOSCQuery: true` (the default) the port is chosen at runtime. The console prints which ports were picked:
+
+```
+[OSCQuery] Running on HTTP port 50261 and UDP port 52406
+[OSCQuery] Loaded values from VRChat!
+```
+
+`Loaded values from VRChat!` means VRChat was found and its current parameter values were read. If VRChat is not running yet you will see `VRChat client not found, using config file values` instead, and the values from `Config.yml` are used.
+
+VRCSubs falls back to the fixed `OSCControlPort` when `tinyoscquery` is not installed or when OSCQuery setup raises an error. In that case the console reports it:
+
+```
+[OSCQuery] Setup failed: ... - falling back to OSCControlPort 9001
+```
+
+Set `UseOSCQuery: false` if you need a predictable fixed port, for example when routing VRCSubs through an OSC aggregator that expects to send to a specific port. Then set `OSCControlPort` to the port you want and point the aggregator at it.
+
+If the fallback port is already taken, VRCSubs reports it and keeps transcribing without the controls rather than exiting:
+
+```
+[OSCThread] Unable to listen on port 9001 - [WinError 10048] ...
+[OSCThread] Another OSC app is probably using that port. Mic-mute following and OSC avatar controls are disabled for this session.
+```
+
+OSCQuery requires OSC to be enabled in your VRChat radial menu, the same as the chatbox output.
+
 ### Configuration
 Some options can be configured in `VRCSubs/Tools/Config.yml` -- Just edit that file and check the comments to see what the options are!
 
@@ -34,7 +75,7 @@ There is a prototype live translation function in VRCSubs. It's considered a pro
 - [ ] Consider alternative Speech-to-text API
 - [ ] Support swaping listened to / translated language via OSC input
 - [ ] Make a self-updating standalone exe
-- [ ] Support OSCQuery when it's out
+- [x] ~~Support OSCQuery when it's out~~
 - [x] ~~Communicate VRC mic mute status~~
 - [ ] Support non-default mic / better handle mic switching
 - [X] ~~Support VRC's chatbox rate-limit~~
