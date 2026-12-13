@@ -64,6 +64,25 @@ If the fallback port is already taken, VRCSubs reports it and keeps transcribing
 
 OSCQuery requires OSC to be enabled in your VRChat radial menu, the same as the chatbox output.
 
+### Avatar parameter names
+The avatar parameters VRCSubs listens for use the `vrcsub-` prefix, matching the upstream project and existing avatars:
+
+```
+/avatar/parameters/vrcsub-Pause
+/avatar/parameters/vrcsub-EnableTranslation
+/avatar/parameters/vrcsub-FollowMicMute
+/avatar/parameters/vrcsub-TranslateInterumResults
+```
+
+The older fork prefix `vrcosc-` is still accepted, so avatars built against either naming keep working. Both prefixes are advertised over OSCQuery and both are dispatched.
+
+The parameter name is the config key from `VRCSubs/Tools/Config.yml`, so any option in that file can be driven from an avatar menu. The exceptions are `CapturedLanguage`, `TranslateTo` and `TranslateToSecond`, which take an index into `LanguageMapping` rather than a boolean:
+
+```
+/avatar/parameters/vrcsub-CapturedLanguage   3   -> fr-FR
+/avatar/parameters/vrcsub-TranslateTo        5   -> ja-JP
+```
+
 ### Configuration
 Some options can be configured in `VRCSubs/Tools/Config.yml` -- Just edit that file and check the comments to see what the options are!
 

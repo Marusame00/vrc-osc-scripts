@@ -241,6 +241,20 @@ def collect_audio():
 OSC BLOCK
 TODO: This maybe should be bundled into a class
 '''
+OSC_PARAM_PREFIXES = ("vrcsub-", "vrcosc-")
+
+def _param_key(address):
+    """Extract the config key from an avatar parameter address.
+
+    Accepts both the upstream "vrcsub-" prefix used by existing avatars and
+    the fork's older "vrcosc-" prefix.
+    """
+    for prefix in OSC_PARAM_PREFIXES:
+        if prefix in address:
+            return address.split(prefix)[-1]
+    return address.rsplit("/", 1)[-1]
+
+
 class OSCServer():
     def __init__(self):
         global config
@@ -250,10 +264,12 @@ class OSCServer():
         self.dispatcher.map("/avatar/parameters/MuteSelf", self._osc_muteself)
 
         for key in config.keys():
-            if key in ['CapturedLanguage', 'TranslateTo', 'TranslateToSecond']:
-                self.dispatcher.map("/avatar/parameters/vrcosc-%s" % key, self._osc_updatelang)
-            else:
-                self.dispatcher.map("/avatar/parameters/vrcosc-%s" % key, self._osc_updateconf)
+            for prefix in OSC_PARAM_PREFIXES:
+                address = "/avatar/parameters/%s%s" % (prefix, key)
+                if key in ['CapturedLanguage', 'TranslateTo', 'TranslateToSecond']:
+                    self.dispatcher.map(address, self._osc_updatelang)
+                else:
+                    self.dispatcher.map(address, self._osc_updateconf)
 
         port = config['OSCControlPort']
         if config['UseOSCQuery']:
@@ -295,7 +311,8 @@ class OSCServer():
             self.oscquery.advertise_endpoint("/avatar/parameters/MuteSelf", get_state('selfMuted'), OSCAccess.WRITEONLY_VALUE)
             for key in config.keys():
                 if isinstance(config[key], (str, int, float, bool)):
-                    self.oscquery.advertise_endpoint("/avatar/parameters/vrcosc-%s" % key, config[key], OSCAccess.WRITEONLY_VALUE)
+                    for prefix in OSC_PARAM_PREFIXES:
+                        self.oscquery.advertise_endpoint("/avatar/parameters/%s%s" % (prefix, key), config[key], OSCAccess.WRITEONLY_VALUE)
 
             browser = OSCQueryBrowser()
             time.sleep(2)
@@ -308,7 +325,11 @@ class OSCServer():
                     set_state('selfMuted', mute_node.value[0])
 
                 for key in config.keys():
-                    node = oscq.query_node("/avatar/parameters/vrcosc-%s" % key)
+                    node = None
+                    for prefix in OSC_PARAM_PREFIXES:
+                        node = oscq.query_node("/avatar/parameters/%s%s" % (prefix, key))
+                        if node is not None:
+                            break
                     if node is not None:
                         print("[OSCQuery] Config", key, "->", node.value[0])
                         config[key] = node.value[0]
@@ -344,13 +365,13 @@ class OSCServer():
         set_state("selfMuted", args[0])
 
     def _osc_updateconf(self, address: str, *args):
-        key = address.split("vrcosc-")[1]
+        key = _param_key(address)
         if config['ExtraLogging']:
             print("[OSCThread]", key, "is now", args[0])
         config[key] = args[0]
 
     def _osc_updatelang(self, address: str, language_int: int):
-        key = address.split("vrcosc-")[1]
+        key = _param_key(address)
         if config['ExtraLogging']:
             print("[OSCThread]", key, "is now", config['LanguageMapping'][language_int])
         config[key] = config['LanguageMapping'][language_int]
