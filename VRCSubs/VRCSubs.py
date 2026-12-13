@@ -46,6 +46,7 @@ config = {
     'AllowOSCControl': True,
     'Pause': False,
     'OSCControlPort': 9001,
+    'UseOSCQuery': True,
 }
 state = {'selfMuted': False}
 state_lock = threading.Lock()
@@ -243,6 +244,7 @@ TODO: This maybe should be bundled into a class
 class OSCServer():
     def __init__(self):
         global config
+        self.oscquery = None
         self.dispatcher = Dispatcher()
         self.dispatcher.set_default_handler(self._def_osc_dispatch)
         self.dispatcher.map("/avatar/parameters/MuteSelf", self._osc_muteself)
@@ -253,16 +255,72 @@ class OSCServer():
             else:
                 self.dispatcher.map("/avatar/parameters/vrcosc-%s" % key, self._osc_updateconf)
 
+        port = config['OSCControlPort']
+        if config['UseOSCQuery']:
+            port = self._setup_oscquery()
+
         self.server = None
         self.server_thread = None
         try:
-            self.server = BlockingOSCUDPServer(("127.0.0.1", config['OSCControlPort']), self.dispatcher)
+            self.server = BlockingOSCUDPServer(("127.0.0.1", port), self.dispatcher)
         except OSError as e:
-            print("[OSCThread] Unable to listen on port", config['OSCControlPort'], "-", e)
+            print("[OSCThread] Unable to listen on port", port, "-", e)
             print("[OSCThread] Another OSC app is probably using that port. Mic-mute following and OSC avatar controls are disabled for this session.")
             print("[OSCThread] Change OSCControlPort in Tools/Config.yml to a free port to re-enable them.")
             return
         self.server_thread = threading.Thread(target=self._process_osc, daemon=True)
+
+    def _setup_oscquery(self):
+        """Advertise our endpoints over OSCQuery and pick a free UDP port.
+
+        Returns the UDP port to listen on. Falls back to the configured
+        OSCControlPort whenever OSCQuery is unavailable, so the script keeps
+        working on a machine without tinyoscquery or without VRChat running.
+        """
+        global config
+        try:
+            from tinyoscquery.queryservice import OSCQueryService, OSCAccess
+            from tinyoscquery.query import OSCQueryBrowser, OSCQueryClient
+            from tinyoscquery.utility import get_open_tcp_port, get_open_udp_port
+        except ImportError:
+            print("[OSCQuery] tinyoscquery is not installed, falling back to OSCControlPort", config['OSCControlPort'])
+            return config['OSCControlPort']
+
+        try:
+            osc_port = get_open_udp_port()
+            http_port = get_open_tcp_port()
+            self.oscquery = OSCQueryService("VRCSubs-%i" % osc_port, http_port, osc_port)
+            print("[OSCQuery] Running on HTTP port", http_port, "and UDP port", osc_port)
+
+            self.oscquery.advertise_endpoint("/avatar/parameters/MuteSelf", get_state('selfMuted'), OSCAccess.WRITEONLY_VALUE)
+            for key in config.keys():
+                if isinstance(config[key], (str, int, float, bool)):
+                    self.oscquery.advertise_endpoint("/avatar/parameters/vrcosc-%s" % key, config[key], OSCAccess.WRITEONLY_VALUE)
+
+            browser = OSCQueryBrowser()
+            time.sleep(2)
+            service = browser.find_service_by_name("VRChat-Client")
+
+            if service is not None:
+                oscq = OSCQueryClient(service)
+                mute_node = oscq.query_node("/avatar/parameters/MuteSelf")
+                if mute_node is not None:
+                    set_state('selfMuted', mute_node.value[0])
+
+                for key in config.keys():
+                    node = oscq.query_node("/avatar/parameters/vrcosc-%s" % key)
+                    if node is not None:
+                        print("[OSCQuery] Config", key, "->", node.value[0])
+                        config[key] = node.value[0]
+
+                print("[OSCQuery] Loaded values from VRChat!")
+            else:
+                print("[OSCQuery] VRChat client not found, using config file values")
+
+            return osc_port
+        except Exception as e:
+            print("[OSCQuery] Setup failed:", e, "- falling back to OSCControlPort", config['OSCControlPort'])
+            return config['OSCControlPort']
 
     def launch(self):
         if self.server_thread is not None:
@@ -271,6 +329,12 @@ class OSCServer():
     def shutdown(self):
         if self.server is not None:
             self.server.shutdown()
+        if self.oscquery is not None:
+            try:
+                self.oscquery.http_server.shutdown()
+                self.oscquery.http_thread.join(timeout=2)
+            except Exception:
+                pass
         if self.server_thread is not None:
             self.server_thread.join()
 
