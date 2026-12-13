@@ -108,7 +108,9 @@ def tick_textfile(udp_client):
 def main():
     global config, last_displayed_song, displayed_timestamp, last_reported_timestamp
     # Load config
-    cfgfile = f"{os.path.dirname(os.path.realpath(__file__))}/Config.yml"
+    cfgfile = os.path.join(os.path.dirname(os.path.realpath(__file__)), "Tools", "Config.yml")
+    if not os.path.exists(cfgfile):
+        cfgfile = os.path.join(os.path.dirname(os.path.realpath(__file__)), "Config.yml")
     if os.path.exists(cfgfile):
         print("[VRCNowPlaying] Loading config from", cfgfile)
         with open(cfgfile, 'r', encoding='utf-8') as f:
