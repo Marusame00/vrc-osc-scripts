@@ -115,6 +115,51 @@ Now, listen to some music and watch your chatbox!
 ### Config
 Some options can be configured in `VRCNowPlaying/Tools/Config.yml` -- Just edit that file and check the comments to see what the options are!
 
+### Text file mode
+Instead of reading the Windows media session, VRCNowPlaying can display the contents of a text file. This is useful when your player does not report to the media API, or when you want to drive the chatbox from another program.
+
+Set `UseTextFile: true` in `VRCNowPlaying/Tools/Config.yml`. In this mode `DisplayFormat`, `PausedFormat` and `OnlyShowOnChange` are ignored -- the file contents are sent verbatim.
+
+```yaml
+UseTextFile: true
+TextFileLocation: "C:/Users/Example/Now_Playing.txt"
+TextFileUpdateAlways: false
+```
+
+`TextFileLocation` needs double backslashes or forward slashes, or the path will not parse:
+
+```yaml
+TextFileLocation: "C:\\Users\\Example\\np.txt"   # good
+TextFileLocation: "C:/Users/Example/np.txt"      # also good
+TextFileLocation: "C:\Users\Example\np.txt"      # bad
+```
+
+The file is polled every 1.5 seconds. Nothing is sent while the file is missing, empty, or whitespace only. With `TextFileUpdateAlways: false` (the default) unchanged contents are not re-sent, so the chatbox does not flicker; set it to `true` to keep the text on screen continuously.
+
+### World blacklist
+Some worlds do not allow now-playing chatboxes. VRCNowPlaying checks the world you are in and stays silent there.
+
+The list is fetched at startup from [chatbox-club-blacklist](https://github.com/cyberkitsune/chatbox-club-blacklist), and the current world is read from VRChat's log file:
+
+```
+[WorldBlacklist] Starting world monitor!
+[WorldBlacklist] Fetching world blacklist...
+[WorldBlacklist] Loaded 115 worldids.
+```
+
+When you enter a blacklisted world it reports once and suppresses output:
+
+```
+[VRCNowPlaying] Not outputting chatbox as current world (<world name>) does not allow NP chatboxes.
+```
+
+Output resumes automatically when you leave. Two things to be aware of:
+
+- The list is fetched over the network at startup, so VRCNowPlaying needs internet access to start. If the fetch fails it raises `Unable to fetch current blacklist!` and exits.
+- The world is read from `%USERPROFILE%\AppData\LocalLow\VRChat\VRChat\output_log_*.txt`, so VRChat must have been run at least once on this machine.
+
+The blacklist applies to the media path only. In text file mode the loop returns before the check, so a text file is displayed in every world.
+
 ### To-do
 - [x] ~~Support customizing output format via yml~~
 - [x] ~~Gif of this working~~
