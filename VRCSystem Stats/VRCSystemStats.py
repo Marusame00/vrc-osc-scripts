@@ -103,7 +103,7 @@ class OSCServer():
 def main():
     global config
     # Load config
-    cfgfile = f"{os.path.dirname(os.path.realpath(__file__))}\Tools\Config.yml"
+    cfgfile = os.path.join(os.path.dirname(os.path.realpath(__file__)), "Tools", "Config.yml")
     if os.path.exists(cfgfile):
         print("[VRCSystemStats] Loading config from", cfgfile)
         with open(cfgfile, 'r', encoding="UTF-8") as f:
